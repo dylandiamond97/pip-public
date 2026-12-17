@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 240">
+<defs>
+ <g id="flower">
+  <path d="M0 -4C-14 -26 14 -26 0 -4C19 -24 29 3 4 0C32 4 16 24 2 4C9 32 -15 24 -3 3C-26 21 -29 -7 -4 -1C-28 -16 -4 -27 0 -4Z"/>
+  <circle r="3.5" fill="#ed9f63"/>
+ </g>
+</defs>
+<g fill="#e083a9">
+ <use href="#flower" transform="translate(28 31) rotate(30) scale(.5)"/>
+ <use href="#flower" transform="translate(145 155) rotate(-17) scale(.75)"/>
+ <use href="#flower" transform="translate(192 66) rotate(13) scale(.34)"/>
+</g>
+<g fill="#aa82d7">
+ <use href="#flower" transform="translate(114 19) rotate(-17) scale(.65)"/>
+ <use href="#flower" transform="translate(45 202) rotate(11) scale(.44)"/>
+ <use href="#flower" transform="translate(70 108) rotate(13) scale(.32)"/>
+</g>
+<path fill="#d55e91" d="M167 34q-5-7-7-2t7 9q10-6 7-10t-7 3M14 125q-5-7-7-2t7 9q10-6 7-10t-7 3M97 201q-4-6-6-2t6 9q8-6 6-10t-6 3"/>
+<g fill="#b08bce"><circle cx="78" cy="44" r="3"/><circle cx="110" cy="80" r="2"/><circle cx="183" cy="207" r="2.5"/><circle cx="42" cy="153" r="3"/><circle cx="164" cy="102" r="2.2"/></g>
+</svg>

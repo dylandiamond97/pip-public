@@ -1,7 +1,7 @@
 // Bump on each deployment to refresh all assets together.
-const prefix='pip:'+self.registration.scope+':', version=prefix+'1';
+const prefix='pip:'+self.registration.scope+':', version=prefix+'2';
 const assets=['./','./index.html','./style.css','./app.js','./storage.js','./icons.js','./core.js',
-  './fox.svg','./app.webmanifest','./icon-180.png','./icon-192.png','./icon-512.png'];
+  './fox.svg','./blossom.svg','./flowers.svg','./app.webmanifest','./icon-180.png','./icon-192.png','./icon-512.png'];
 self.addEventListener('install',event=>event.waitUntil((async()=>{
   const cache=await caches.open(version);
   await cache.addAll(assets.map(path=>new Request(path,{cache:'reload'})));

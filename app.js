@@ -42,6 +42,7 @@ function fail(err) {
   else window.alert(msg);
 }
 function theme() {
+  document.documentElement.dataset.palette=state.palette==='forest'?'forest':'blossom';
   document.documentElement.dataset.theme=state.theme;
   $('meta[name="theme-color"]').content=getComputedStyle(document.body).backgroundColor;
 }
@@ -53,6 +54,7 @@ async function commit(next,message) {
     Pip.validate(next);
     await storage.write(next);
     state=next;
+    refreshBadge();
     if(sheet.open) sheet.close();
     theme();
     render();
@@ -85,17 +87,74 @@ function timer(e) {
 function stat(title,value,sub) {
   return '<div><small>'+title+'</small><strong>'+esc(value)+'</strong><small>'+esc(sub)+'</small></div>';
 }
+// Recompute from the log so backdating, edits, deletions and imports stay accurate.
+function latestNursing() {
+  return state.entries.reduce((last,e)=>e.kind==='nurse' && (!last || e.start>last.start) ? e : last,null);
+}
+function finalSide(e) {
+  if(!e) return null;
+  if(e.type!=='Both') return e.type;
+  return ['Left','Right'].includes(e.lastSide)?e.lastSide:null;
+}
+function nursingCard() {
+  const n=latestNursing(), side=finalSide(n);
+  if(n && running(n)) return timer(n);
+  const label=!n?'Start nursing':side?'Last side · '+side:'Both · last side unknown';
+  const stamp=n ? (day(n.end)===day(Date.now())?'':date(n.end,{month:'short',day:'numeric'})+' · ')+time(n.end) : '';
+  const start=which=>action('start:'+which,'<span aria-hidden="true"></span> Start '+which.toLowerCase(),'side'+(side && which!==side?' next-side':''),'aria-label="Start nursing on the '+which.toLowerCase()+' side"');
+  return '<section class="panel nursing"><div class="side-head"><b>'+label+'</b><small>'+stamp+'</small></div>'+
+    '<div class="sides">'+start('Left')+start('Right')+'</div></section>';
+}
+// Badge permission belongs to this installation and is never imported from a backup.
+const badgeKey='pip:side-badge:'+location.pathname.replace(/index[.]html$/,'');
+const canBadge=()=>!storage.native && typeof navigator.setAppBadge==='function' &&
+  typeof navigator.clearAppBadge==='function' && 'Notification' in window &&
+  (navigator.standalone || matchMedia('(display-mode: standalone)').matches);
+function badgeEnabled() {
+  try { return localStorage.getItem(badgeKey)==='on'; } catch { return false; }
+}
+async function refreshBadge() {
+  if(!canBadge() || !badgeEnabled() || Notification.permission!=='granted') return;
+  const side=finalSide(latestNursing());
+  try {
+    if(side) await navigator.setAppBadge(side==='Left'?1:2);
+    else await navigator.clearAppBadge();
+  } catch { toast('Unable to update icon badge'); }
+}
+function badgePanel() {
+  if(storage.native) return '';
+  const enabled=badgeEnabled();
+  return '<h3>Home Screen badge</h3>'+
+    (canBadge()?'<p class="hint">Show the last nursing side on the Pip icon. <b>1 = left · 2 = right.</b> An unknown side clears the badge. Allow notifications for badges. Pip sends no alerts.</p>'+
+       action('badge',enabled?'Turn off side badge':'Turn on side badge','secondary','id="badgeButton"'):
+      '<p class="hint">Open Pip from the Home Screen on a supported iPhone to show the last nursing side on the icon.</p>');
+}
+async function toggleBadge() {
+  if(!canBadge()) return;
+  if(badgeEnabled()) {
+    localStorage.removeItem(badgeKey);
+    if(Notification.permission==='granted') await navigator.clearAppBadge();
+  } else {
+    const status=Notification.permission==='default'?await Notification.requestPermission():Notification.permission;
+    if(status!=='granted') throw Error('Allow notifications and badges for Pip in iPhone Settings, then try again.');
+    localStorage.setItem(badgeKey,'on');
+    await refreshBadge();
+  }
+  if($('#badgeButton')) $('#badgeButton').textContent=badgeEnabled()?'Turn off side badge':'Turn on side badge';
+  if($('#error')) $('#error').textContent='';
+}
 function today() {
   const now=Date.now(), all=sorted(), s=summary(all,now,now);
   const last=all.find(feed), change=all.find(e=>e.kind==='diaper'), sleep=all.find(e=>e.kind==='sleep');
   const rows=all.filter(e=>!running(e) && Pip.inDay(e,now,now)).slice(0,5);
   const since=last?.session ? Math.min(...all.filter(e=>e.session===last.session||e.id===last.session).map(e=>e.start)) : last?.start;
-  const feedText=last?(last.kind==='bottle'?volume(last.ml)+' bottle':'Nursing · '+last.type.toLowerCase())+' at '+time(since):'Log a bottle or nursing session';
+  const feedText=last?(last.kind==='bottle'?volume(last.ml)+' bottle':'Nursing')+' at '+time(since):'Log a bottle or nursing session';
   return '<section class="hero"><span class="eyebrow">Since last feed</span><strong>'+
     (last?esc(now-since<60000?'Just now':span(now-since)):'—')+'</strong><small>'+feedText+'</small></section>'+
+    nursingCard()+
     '<section class="stats">'+stat('Feeds',s.feeds,volume(s.milk)+' bottle')+
     stat('Diapers',s.diapers,ago(change?.start))+stat('Sleep',span(s.sleep),sleep?(running(sleep)?'Asleep': 'Up '+span(now-sleep.end)):'No entries')+'</section>'+
-    all.filter(running).map(timer).join('')+
+    all.filter(e=>running(e)&&e.kind!=='nurse').map(timer).join('')+
     '<div class="heading"><h2>Quick log</h2>'+action('add:note',icon('plus')+'Note','link')+'</div>'+
     '<div class="grid">'+Pip.kinds.slice(0,6).map(k=>action('add:'+k,glyph(k)+labels[k],'tile')).join('')+'</div>'+
     '<div class="heading"><h2>Recent activity</h2>'+action('History','View all '+icon('next'),'link')+'</div>'+
@@ -149,11 +208,11 @@ function group(field,options,value) {
 function inputDate(field,title,t) {
   return '<label class="field">'+title+'<input required name="'+field+'" type="datetime-local" min="1970-01-01T00:00" value="'+local(t)+'"></label>';
 }
-function editor(k,existing) {
+function editor(k,existing,preset) {
   const now=Date.now(), past=tab==='History' && cursor!==day(now);
   const end=past ? +new Date(local(cursor).slice(0,10)+'T12:00') : now;
   const last=sorted().find(e=>e.kind===k);
-  const initial=existing?.type ?? (k==='nurse'&&last?.type==='Left'?'Right':k==='bottle'&&last?last.type:Pip.choices[k][0]);
+  const initial=existing?.type ?? preset ?? (k==='nurse'&&finalSide(last)==='Left'?'Right':k==='bottle'&&last?last.type:Pip.choices[k][0]);
   const isTimer=timed(k), isActive=existing?running(existing):!past;
   const start=existing?.start ?? (isTimer && !isActive?end-15*60000:end);
   const choices=Pip.choices[k];
@@ -165,6 +224,7 @@ function editor(k,existing) {
   const modeHTML=isTimer?group('mode',[['active',existing?'Running':'Start timer'],['done','Completed']],isActive?'active':'done'):'';
   modal((existing?'Edit ':'Log ')+labels[k].toLowerCase(),'<form id="entry">'+modeHTML+
     (choices.length>1?group('type',choices,initial):'')+amountHTML+
+    (k==='nurse'?'<div id="lastSideRow" hidden><h3>Which side was last?</h3>'+group('lastSide',['Left','Right','Unknown'],finalSide(existing)||'Unknown')+'</div>':'')+
     inputDate('start',isTimer?'Start':'Time',start)+
     (isTimer?'<div id="endRow">'+inputDate('end','End',existing?.end ?? end)+'</div>':'')+
     '<label class="field">'+(k==='solid'?'Food and amount':k==='note'?'Note':'Notes · optional')+
@@ -174,6 +234,7 @@ function editor(k,existing) {
   const form=$('#entry');
   function mode() {
     if(!isTimer) return;
+    if(k==='nurse') $('#lastSideRow').hidden=form.elements.type.value!=='Both';
     const active=form.elements.mode.value==='active';
     $('#endRow').hidden=active;
     form.elements.end.disabled=active;
@@ -184,6 +245,7 @@ function editor(k,existing) {
     let touchedStart=false;
     form.onchange=event=>{
       if(event.target.name==='start') touchedStart=true;
+      if(event.target.name==='type' && k==='nurse') mode();
       if(event.target.name!=='mode') return;
       mode();
       if(!existing && !touchedStart) form.elements.start.value=local(form.elements.mode.value==='done'?end-15*60000:end);
@@ -196,6 +258,7 @@ function editor(k,existing) {
     const entry={id:existing?.id ?? id(),kind:k,type:data.get('type') || initial,note:data.get('note').trim(),
       ml:raw===originalAmount && existing ? existing.ml : Pip.toML(Number(raw.replace(',','.')),state.unit),
       start:+new Date(data.get('start')),end:data.get('mode')==='done'?+new Date(data.get('end')):null};
+    if(k==='nurse' && entry.type==='Both' && ['Left','Right'].includes(data.get('lastSide'))) entry.lastSide=data.get('lastSide');
     if(existing?.session) entry.session=existing.session;
     // Keep sub-minute precision on untouched fields, even during repeated DST hours.
     if(existing && data.get('start')===local(existing.start)) entry.start=existing.start;
@@ -208,17 +271,18 @@ function editor(k,existing) {
 function settings() {
   modal('Settings','<form id="prefs"><label class="field">Name<input name="baby" required maxlength="40" value="'+esc(state.name)+'"></label>'+
     '<h3>Milk volume</h3>'+group('unit',[['oz','US fl oz'],'mL'],state.unit)+
+    '<h3>Colors</h3>'+group('palette',[['blossom','Blossom'],['forest','Forest']],state.palette==='forest'?'forest':'blossom')+
     '<h3>Appearance</h3>'+group('theme',[['auto','System'],['light','Light'],['dark','Dark']],state.theme)+
-    '<button class="primary">Save settings</button></form>'+
+    '<button class="primary">Save settings</button></form>'+badgePanel()+
     '<h3>Local data · '+state.entries.length+' entries</h3><p class="hint" id="offline">'+offlineText()+'</p>'+
     '<p class="hint">There’s no sync between phones. Save a JSON backup before deleting the app or clearing its data. Exported files contain private, unencrypted details.</p>'+
     action('backup','Save JSON backup','secondary')+action('csv','Export spreadsheet (CSV)','secondary')+
     action('restore','Restore JSON backup','secondary')+
-    '<input type="file" id="file" accept=".json,application/json" hidden><p class="hint">Pip · 1.0</p>');
+    '<input type="file" id="file" accept=".json,application/json" hidden><p class="hint">Pip · 1.1</p>');
   $('#prefs').onsubmit=e=>{
     e.preventDefault();
     const data=new FormData(e.target);
-    commit({...state,name:data.get('baby').trim()||'Baby',theme:data.get('theme'),unit:data.get('unit')},'Settings saved');
+    commit({...state,name:data.get('baby').trim()||'Baby',palette:data.get('palette'),theme:data.get('theme'),unit:data.get('unit')},'Settings saved');
   };
   $('#file').onchange=async e=>{
     const f=e.target.files[0];
@@ -246,6 +310,12 @@ async function handle(a) {
     window.scrollTo(0,0);
   } else if(cmd==='close') sheet.close();
   else if(cmd==='settings') settings();
+  else if(cmd==='badge') await toggleBadge();
+  else if(cmd==='start' && ['Left','Right'].includes(arg)) {
+    if(state.entries.some(x=>x.kind==='nurse' && running(x))) return;
+    const entry={id:id(),kind:'nurse',type:arg,start:Date.now(),end:null,note:'',ml:0};
+    await commit({...state,entries:[entry,...state.entries]},arg+' timer started');
+  }
   else if(cmd==='prev'||cmd==='next') { cursor=shift(cursor,cmd==='prev'?-1:1); render(); }
   else if(cmd==='choose') modal('Add entry','<div class="grid">'+Pip.kinds.map(k=>action('add:'+k,glyph(k)+labels[k],'tile')).join('')+'</div>');
   else if(cmd==='add') {
@@ -283,6 +353,16 @@ function tick() {
   if(day(now)!==currentDay) { currentDay=day(now); render(); }
   document.querySelectorAll('[data-start]').forEach(el=>el.textContent=elapsed(now-Number(el.dataset.start)));
 }
+// A native widget can open a form. A link alone never writes an entry.
+function openWidgetForm(target) {
+  if(!storage.native || !state || busy || !['left','right','bottle','today'].includes(target)) return;
+  if(sheet.open) { $('#error').textContent='Finish this form first, then open the widget again.'; return; }
+  tab='Today'; render(); window.scrollTo(0,0);
+  if(target==='today') return;
+  if(target==='bottle') editor('bottle');
+  else if(!state.entries.some(e=>e.kind==='nurse' && running(e)))
+    editor('nurse',undefined,target==='left'?'Left':'Right');
+}
 async function boot() {
   if(!storage.native && 'serviceWorker' in navigator && location.protocol!=='file:') {
     navigator.serviceWorker.register('./sw.js').then(()=>navigator.serviceWorker.ready).then(()=>{
@@ -294,6 +374,8 @@ async function boot() {
     state=Pip.validate(await storage.read(),Number.MAX_SAFE_INTEGER);
     theme();
     render();
+    refreshBadge();
+    if(storage.native) window.webkit.messageHandlers.pip.postMessage({action:'ready'}).catch(()=>{});
     setInterval(tick,1000);
     setInterval(()=>{ if(!document.hidden && tab==='Today' && !sheet.open && !main.contains(document.activeElement)) render(); },15000);
     document.addEventListener('visibilitychange',async()=>{
@@ -302,7 +384,7 @@ async function boot() {
         const next=await storage.read();
         if(!busy&&!sheet.open&&next.revision>=state.revision) {
           state=Pip.validate(next,Number.MAX_SAFE_INTEGER);
-          theme(); render();
+          theme(); render(); refreshBadge();
         }
       } catch(err) { fail(err); }
     });

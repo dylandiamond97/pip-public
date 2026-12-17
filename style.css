@@ -119,3 +119,49 @@ dialog h2 { font-size:1.38rem }
   .hero strong { font-size:1.7rem }
 }
 @media(min-width:600px) { dialog { margin:auto; border-radius:26px } }
+
+/* Nursing controls stay above the daily totals, even after a bottle. */
+.nursing { margin-top:12px; padding:13px 14px 14px }
+.side-head,.sides { display:flex; justify-content:space-between; align-items:center; gap:9px }
+.side-head { margin-bottom:10px; font-size:.94rem }
+.side-head small { font-size:.79rem; text-align:right }
+.side { flex:1; border-radius:14px; background:var(--soft); color:var(--brand); font-size:.93rem; min-height:46px }
+.side span { display:inline-block; border-left:9px solid currentColor; border-top:6px solid transparent; border-bottom:6px solid transparent; margin-right:5px }
+.side.next-side { background:#20604f; color:white }
+.hero { background-size:min(48%,178px) auto }
+.hero strong { overflow-wrap:anywhere }
+:root[data-palette=blossom] {
+  --bg:#fff6fa; --card:#fffdfd; --sheet:#fffafa; --ink:#49283f; --muted:#805e74; --line:#f1dce6;
+  --soft:#fae2ed; --brand:#a13468; --shade:0 3px 12px #88305b08; --accent:#a4356b;
+}
+:root[data-palette=blossom][data-theme=dark] {
+  --bg:#201624; --card:#332138; --sheet:#291c30; --ink:#ffeaf4; --muted:#d4aecb;
+  --line:#50354e; --soft:#502945; --brand:#ffaacf; --accent:#ac4077;
+}
+@media (prefers-color-scheme:dark) {
+  :root[data-palette=blossom]:not([data-theme=light]) {
+    --bg:#201624; --card:#332138; --sheet:#291c30; --ink:#ffeaf4; --muted:#d4aecb;
+    --line:#50354e; --soft:#502945; --brand:#ffaacf; --accent:#ac4077;
+  }
+}
+[data-palette=blossom] body::before {
+  content:""; position:fixed; inset:0; z-index:-1; pointer-events:none; background:url("flowers.svg") repeat;
+  background-size:215px auto; opacity:.14;
+}
+[data-palette=blossom] .hero {
+  color:#fff7fc; background-color:#923f72;
+  background-image:url('blossom.svg'),linear-gradient(120deg,#8f345f,#a94877 51%,#9c6eaf);
+  background-size:min(48%,178px) auto,cover;
+}
+[data-palette=blossom] .hero .eyebrow,[data-palette=blossom] .hero small { color:#ffe5f1 }
+[data-palette=blossom] h1,[data-palette=blossom] h2 {
+  font-family:ui-rounded,"Avenir Next",system-ui,sans-serif; font-weight:750;
+}
+[data-palette=blossom] h1::after { content:" ♥"; color:var(--brand); font-size:.66em; vertical-align:12% }
+[data-palette=blossom] .primary,[data-palette=blossom] .stop,
+[data-palette=blossom] .side.next-side,[data-palette=blossom] .segments input:checked+span { background:var(--accent) }
+[data-palette=blossom] .side:not(.next-side):last-child { background:#ede3fc; color:#714293 }
+[data-palette=blossom] .nurse { background:#ffdce9; color:#ac3664 }
+[data-palette=blossom] .stats { background:var(--bg); margin-top:10px; padding:4px 0; border-radius:14px }
+[data-palette=blossom] .panel .stats { margin:0; padding:14px 0 }
+[data-palette=blossom] .empty { background:var(--card) }
