@@ -1,0 +1,23 @@
+name: Nursing widget simulator
+on:
+  push:
+    branches: [widget-simulator]
+permissions:
+  contents: read
+jobs:
+  iphone:
+    runs-on: macos-26
+    timeout-minutes: 16
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Build and run iPhone simulation
+        run: python3 -u check_widget.py
+      - name: Save simulator results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Nursing-simulator
+          path: SimulatorResults/
+          retention-days: 3
